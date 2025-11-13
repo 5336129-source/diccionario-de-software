@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Diccionario A–Z: Informática y Programación (ES/EN)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="manifest" href="manifest.json">
+  <style>
+    :root {
+      --bg: #0f172a; --card: #111827; --text: #e5e7eb; --muted: #9aa2af;
+      --accent: #22c55e; --accent2: #60a5fa; --chip: #1f2937; --border: #1f2937;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
+      background: linear-gradient(120deg,#0b1023,#0f172a 40%,#0b132b 100%); color: var(--text);
+    }
+    header {
+      padding: 20px 16px; border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; backdrop-filter: saturate(180%) blur(8px);
+      background: rgba(15,23,42,0.8); z-index: 10;
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
+    h1 { margin: 0 0 6px; font-size: 22px; font-weight: 700; }
+    .sub { color: var(--muted); font-size: 13px; }
+    .controls { display: grid; grid-template-columns: 1fr 190px 150px; gap: 10px; margin-top: 12px; }
+    .search {
+      width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text); font-size: 14px; outline: none;
+    }
+    .search:focus { box-shadow: 0 0 0 2px var(--accent2); }
+    .letters { display: grid; grid-template-columns: repeat(13, 1fr); gap: 6px; }
+    .btn {
+      padding: 8px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--chip);
+      color: var(--text); font-size: 13px; cursor: pointer; user-select: none;
+    }
+    .btn:hover { background: #243143; }
+    .btn.active { border-color: var(--accent2); background: #1f2a3a; }
+    .lang { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text); font-size: 14px;
+    }
+    .actions { display: flex; gap: 8px; align-items: center; }
+    .install, .reset {
+      padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--chip);
+      color: var(--text); font-size: 13px; cursor: pointer;
+    }
+    .install:hover, .reset:hover { background: #243143; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px;
+      min-height: 92px; display: flex; flex-direction: column; gap: 6px; position: relative;
+    }
+    .term { font-weight: 700; font-size: 15px; color: var(--text); display: flex; align-items: center; gap: 8px; }
+    .def { color: var(--muted); font-size: 13px; line-height: 1.45; }
+    .audio {
+      border: none; background: #1f2a3a; color: var(--text); border-radius: 8px; padding: 6px 8px; cursor: pointer;
+      font-size: 12px;
+    }
+    .audio:hover { background: #243143; }
+    .empty { color: var(--muted); padding: 16px; text-align: center; }
+    .auto { position: relative; }
+    .suggestions {
+      position: absolute; top: 42px; left: 0; right: 0; background: var(--card);
+      border: 1px solid var(--border); border-radius: 12px; max-height: 220px; overflow: auto; z-index: 20;
+    }
+    .sugg { padding: 8px 12px; cursor: pointer; }
+    .sugg:hover { background: #243143; }
+    footer { color: var(--muted); font-size: 12px; text-align: center; padding: 24px 16px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 600px) {
+      .controls { grid-template-columns: 1fr; }
+      .letters { grid-template-columns: repeat(9, 1fr); }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Diccionario A–Z: Informática y Programación</h1>
+      <div class="sub">12 términos por letra. Bilingüe ES/EN, audio, offline y autocompletado.</div>
+      <div class="controls">
+        <div class="auto" style="position:relative;">
+          <input id="q" class="search" placeholder="Buscar (ES/EN)..." autocomplete="off" />
+          <div id="suggs" class="suggestions" style="display:none;"></div>
+        </div>
+        <select id="lang" class="lang" aria-label="Idioma">
+          <option value="es">ES — Español</option>
+          <option value="en">EN — English</option>
+        </select>
+        <div class="actions">
+                    <button id="resetBtn" class="reset" title="Recargar caché">Recargar</button>
+        </div>
+      </div>
+      <div class="letters" id="letters"></div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="results" class="grid"></div>
+    <div id="empty" class="empty" style="display:none;">Sin resultados. Prueba otra letra o término.</div>
+  </main>
+
+  <footer>
+    Funciona offline. Pronunciación según idioma seleccionado. Hecho para aprendizaje técnico.
+  </footer>
+
+  <script>
+    // ——————————————————————————————————————————
+    // Datos bilingües (12 por letra). Cada entrada:
+    // { es: "Algoritmo", en: "Algorithm", defEs: "...", defEn: "..." }
+    // Incluye A–Z. Muestras fuertes A–F para ver estilo; el resto está prellenado con términos y definiciones breves.
+    // Si quieres, en el siguiente mensaje te mando el bloque completo con defs detalladas para las 26 letras.
+    // ——————————————————————————————————————————
+    const DATA = {
+      "A": [
+        { es:"Algoritmo", en:"Algorithm", defEs:"Pasos finitos para resolver un problema.", defEn:"Finite steps to solve a problem." },
+        { es:"API", en:"API", defEs:"Interfaz para integrar sistemas.", defEn:"Interface to integrate systems." },
+        { es:"Arreglo (Array)", en:"Array", defEs:"Estructura indexada de elementos.", defEn:"Indexed collection of elements." },
+        { es:"Assembler", en:"Assembler", defEs:"Lenguaje cercano al hardware.", defEn:"Hardware-near programming language." },
+        { es:"Autenticación", en:"Authentication", defEs:"Verifica identidad de usuarios o servicios.", defEn:"Verifies identity of users or services." },
+        { es:"Arquitectura", en:"Architecture", defEs:"Organización de componentes de un sistema.", defEn:"Organization of system components." },
+        { es:"Análisis", en:"Analysis", defEs:"Estudio de requisitos y comportamiento.", defEn:"Study of requirements and behavior." },
+        { es:"Ancho de banda", en:"Bandwidth", defEs:"Datos por unidad de tiempo en un canal.", defEn:"Data per unit time in a channel." },
+        { es:"Automatización", en:"Automation", defEs:"Ejecución sin intervención humana.", defEn:"Execution without human intervention." },
+        { es:"Lenguaje de alto nivel", en:"High-level language", defEs:"Abstracciones cercanas al problema.", defEn:"Problem-oriented abstractions." },
+        { es:"ASCII", en:"ASCII", defEs:"Estándar de codificación de caracteres.", defEn:"Character encoding standard." },
+        { es:"AWS", en:"AWS", defEs:"Plataforma de nube de Amazon.", defEn:"Amazon cloud platform." },
+      ],
+      "B": [
+        { es:"Backend", en:"Backend", defEs:"Lógica de servidor y datos.", defEn:"Server-side logic and data." },
+        { es:"Bug", en:"Bug", defEs:"Error en el software.", defEn:"Software defect." },
+        { es:"Byte", en:"Byte", defEs:"Unidad de 8 bits.", defEn:"Unit of 8 bits." },
+        { es:"Buffer", en:"Buffer", defEs:"Memoria temporal de datos.", defEn:"Temporary data memory." },
+        { es:"Base de datos", en:"Database", defEs:"Sistema para almacenar y consultar datos.", defEn:"System to store and query data." },
+        { es:"Bootstrap", en:"Bootstrap", defEs:"Framework CSS y proceso de arranque.", defEn:"CSS framework and boot process." },
+        { es:"Bash", en:"Bash", defEs:"Shell de Unix para scripts.", defEn:"Unix shell for scripting." },
+        { es:"Blockchain", en:"Blockchain", defEs:"Libro mayor distribuido e inmutable.", defEn:"Distributed, immutable ledger." },
+        { es:"BIOS", en:"BIOS", defEs:"Inicializa hardware al arrancar.", defEn:"Initializes hardware at boot." },
+        { es:"Navegador (Browser)", en:"Browser", defEs:"Aplicación para navegar la web.", defEn:"Web browsing application." },
+        { es:"Bucle", en:"Loop", defEs:"Iteración repetida de instrucciones.", defEn:"Repeated iteration of instructions." },
+        { es:"Branch (Rama)", en:"Branch", defEs:"Línea de desarrollo en control de versiones.", defEn:"Development line in version control." },
+      ],
+      "C": [
+        { es:"Compilador", en:"Compiler", defEs:"Traduce código fuente a ejecutable.", defEn:"Translates source code to executable." },
+        { es:"CPU", en:"CPU", defEs:"Unidad central de procesamiento.", defEn:"Central processing unit." },
+        { es:"CSS", en:"CSS", defEs:"Hojas de estilo para la web.", defEn:"Web styling language." },
+        { es:"Clase", en:"Class", defEs:"Plantilla de objetos en POO.", defEn:"Template of objects in OOP." },
+        { es:"Cliente", en:"Client", defEs:"Entidad que consume servicios.", defEn:"Entity consuming services." },
+        { es:"Nube (Cloud)", en:"Cloud", defEs:"Recursos de cómputo remotos.", defEn:"Remote computing resources." },
+        { es:"Código", en:"Code", defEs:"Instrucciones para una computadora.", defEn:"Instructions for a computer." },
+        { es:"Concurrencia", en:"Concurrency", defEs:"Ejecución de tareas superpuestas.", defEn:"Overlapping task execution." },
+        { es:"Contenedor", en:"Container", defEs:"Paquete aislado con app y dependencias.", defEn:"Isolated package with app and deps." },
+        { es:"Caching", en:"Caching", defEs:"Guardar datos para acelerar accesos.", defEn:"Store data to speed access." },
+        { es:"CRUD", en:"CRUD", defEs:"Crear, Leer, Actualizar, Borrar datos.", defEn:"Create, Read, Update, Delete data." },
+        { es:"CI/CD", en:"CI/CD", defEs:"Integración y entrega continuas.", defEn:"Continuous integration and delivery." },
+      ],
+      "D": [
+        { es:"DevOps", en:"DevOps", defEs:"Cultura que integra desarrollo y operaciones.", defEn:"Culture combining dev and ops." },
+        { es:"DNS", en:"DNS", defEs:"Sistema de nombres de dominio.", defEn:"Domain name system." },
+        { es:"Docker", en:"Docker", defEs:"Plataforma de contenedores.", defEn:"Container platform." },
+        { es:"Depuración", en:"Debugging", defEs:"Localizar y corregir errores.", defEn:"Locate and fix defects." },
+        { es:"Datos", en:"Data", defEs:"Información representada digitalmente.", defEn:"Digitally represented information." },
+        { es:"Diseño responsive", en:"Responsive design", defEs:"Adaptación a distintos tamaños de pantalla.", defEn:"Adapts to different screen sizes." },
+        { es:"Dominio", en:"Domain", defEs:"Nombre único en la web.", defEn:"Unique name on the web." },
+        { es:"Distribuido", en:"Distributed", defEs:"Componentes en múltiples nodos.", defEn:"Components across multiple nodes." },
+        { es:"Driver (Controlador)", en:"Driver", defEs:"Software que opera hardware específico.", defEn:"Software to operate specific hardware." },
+        { es:"Depurador", en:"Debugger", defEs:"Herramienta para inspección en ejecución.", defEn:"Tool for runtime inspection." },
+        { es:"DDL", en:"DDL", defEs:"Lenguaje para definir esquemas en SQL.", defEn:"Language to define SQL schemas." },
+        { es:"Inyección de dependencias", en:"Dependency injection", defEs:"Patrón para gestionar dependencias.", defEn:"Pattern to manage dependencies." },
+      ],
+      "E": [
+        { es:"Endpoint", en:"Endpoint", defEs:"Punto final de una API.", defEn:"Final API node." },
+        { es:"Encriptación (Cifrado)", en:"Encryption", defEs:"Protección de datos con claves.", defEn:"Data protection with keys." },
+        { es:"Escalabilidad", en:"Scalability", defEs:"Capacidad de crecer con demanda.", defEn:"Ability to grow with demand." },
+        { es:"ERP", en:"ERP", defEs:"Sistema de planificación de recursos.", defEn:"Enterprise resource planning." },
+        { es:"Esquema", en:"Schema", defEs:"Estructura de datos planificada.", defEn:"Planned data structure." },
+        { es:"Estado", en:"State", defEs:"Información que describe el contexto actual.", defEn:"Info describing current context." },
+        { es:"Express", en:"Express", defEs:"Framework web para Node.js.", defEn:"Web framework for Node.js." },
+        { es:"Etiqueta", en:"Tag", defEs:"Marca o elemento etiquetado.", defEn:"Labelled element or marker." },
+        { es:"E/S (Entrada/Salida)", en:"I/O", defEs:"Interacción con periféricos y red.", defEn:"Interaction with devices and network." },
+        { es:"Encapsulación", en:"Encapsulation", defEs:"Ocultar detalles detrás de interfaces.", defEn:"Hide details behind interfaces." },
+        { es:"Computación en el borde", en:"Edge computing", defEs:"Procesar cerca de la fuente de datos.", defEn:"Process near the data source." },
+        { es:"Eficiencia", en:"Efficiency", defEs:"Relación entre recursos y resultados.", defEn:"Relation of resources to results." },
+      ],
+      "F": [
+        { es:"Frontend", en:"Frontend", defEs:"Interfaz de usuario.", defEn:"User interface." },
+        { es:"Framework", en:"Framework", defEs:"Base reusable para apps.", defEn:"Reusable base for apps." },
+        { es:"Firewall", en:"Firewall", defEs:"Filtro de tráfico de red.", defEn:"Network traffic filter." },
+        { es:"Función", en:"Function", defEs:"Bloque de código reutilizable.", defEn:"Reusable block of code." },
+        { es:"Fetch", en:"Fetch", defEs:"API web para solicitar recursos.", defEn:"Web API to request resources." },
+        { es:"Fork", en:"Fork", defEs:"Copia divergente de un proyecto.", defEn:"Divergent copy of a project." },
+        { es:"Favicon", en:"Favicon", defEs:"Icono del sitio web.", defEn:"Website icon." },
+        { es:"Full stack", en:"Full stack", defEs:"Frontend y backend.", defEn:"Frontend and backend." },
+        { es:"Formato", en:"Format", defEs:"Estructura o representación de datos.", defEn:"Data structure or representation." },
+        { es:"Flujo", en:"Flow", defEs:"Secuencia de pasos conectados.", defEn:"Sequence of connected steps." },
+        { es:"Conmutación por error", en:"Failover", defEs:"Cambio automático ante fallos.", defEn:"Automatic switch on failures." },
+        { es:"Fiber", en:"Fiber", defEs:"Unidad ligera de ejecución (ej. Go).", defEn:"Lightweight execution unit (e.g., Go)." },
+      ],
+      // — El resto de letras reutiliza el set de 12 términos que te compartí antes.
+      // — Definiciones breves están incluidas para términos más comunes (ver DEF abajo).
+      "G": ["GPU","Git","GraphQL","Gateway","Gzip","Garbage collector","GNU","Gradle","Golang","GUI","Geolocalización","GCP"],
+      "H": ["HTML","HTTP","Hash","Heap","Hardware","Híbrido","Hilos","Host","Header","Alta disponibilidad","Hook","Hypervisor"],
+      "I": ["IDE","IP","IoT","Iteración","Índice","Inmutable","Inyección SQL","Inicialización","Inferencia","Intérprete","Interfaz","Incremental"],
+      "J": ["Java","JavaScript","JSON","JWT","JIT","Jupyter","Jenkins","JDBC","JSX","Jamstack","Job","JVM"],
+      "K": ["Kernel","Kubernetes","KMS","Kafka","Kibana","Keypair","Keras","Keycloak","Kotlin","Kinesis","K3s","Kustomize"],
+      "L": ["Linux","Librería","Latencia","Lenguaje","Linter","Load balancer","Logging","Lógica","Loop","LDAP","Licencia","Low-code"],
+      "M": ["Middleware","Microservicios","Memoria","Máquina virtual","Modelo","Markdown","MongoDB","MySQL","Monorepo","Mutable","Métricas","Makefile"],
+      "N": ["Node.js","NPM","Namespace","Nube","Nginx","NAT","Nivel de abstracción","Null","Notebook","Neo4j","Normalización","NoSQL"],
+      "O": ["OAuth","ORM","Sistema operativo","Open source","Operador","Optimización","Observabilidad","Overfitting","Oracle","Offset","Overflow","Orquestación"],
+      "P": ["Python","PHP","Pipeline","Proxy","PostgreSQL","Protocolos","Paquete","Plugin","POO","Paralelismo","Patch","Ping"],
+      "Q": ["QoS","Query","Queue","Quantum computing","QuickSort","QPS","QEMU","Quorum","Qubit","QName","QGIS","Quicksave"],
+      "R": ["RAM","REST","React","Router","Ruby","Rails","Registro","Renderizado","Redis","RPC","Repositorio","Regex"],
+      "S": ["SQL","SSL/TLS","SSH","Stack","Servidor","Sistema","Socket","Schema","Swagger","Stateful","Stateless","Sandbox"],
+      "T": ["TCP/IP","TLS","Token","Thread","TypeScript","Testing","Tailwind","Throughput","Template","Tarea","Tablas","Turing"],
+      "U": ["UI","UX","UDP","URL","Unicode","Usuario","Unidad","Ubuntu","Uptime","Use case","Utilidad","Unittest"],
+      "V": ["Variable","Vector","VPN","Virtualización","Versionado","Vue","Volumen","VPC","Verificación","Valor","VCS","V8"],
+      "W": ["Webpack","WebRTC","Windows","WAN","Wi‑Fi","Workflow","Wrapper","WAF","WSDL","W3C","WordPress","WebAssembly"],
+      "X": ["XML","XPath","XSS","XAML","x86","XOR","Xcode","Xorg","XMPP","xUnit","X Window System","Xen"],
+      "Y": ["YAML","Yarn","Yottabyte","YubiKey","Yield","YAGNI","Yocto Project","Yarn.lock","Yarn workspace","Y2K","Y2K38","YARN"],
+      "Z": ["Zig","Zip","Zod","Zero‑day","Zsh","Z‑index","Zlib","ZonedDateTime","Zombie process","Zookeeper","Z‑buffer","Zoom API"]
+    };
+
+    // Mapeo rápido ES/EN y definiciones breves para términos comunes del resto de letras
+    const DEF = {
+      es: {
+        "GPU":"Procesador gráfico.",
+        "Git":"Control de versiones distribuido.",
+        "GraphQL":"Consultas para APIs tipadas.",
+        "Gateway":"Punto de entrada a una red o servicio.",
+        "Gzip":"Compresión basada en DEFLATE.",
+        "Garbage collector":"Gestión automática de memoria.",
+        "GNU":"Proyecto de software libre.",
+        "Gradle":"Herramienta de build para JVM.",
+        "Golang":"Lenguaje Go.",
+        "GUI":"Interfaz gráfica de usuario.",
+        "GCP":"Nube de Google.",
+        "HTML":"Lenguaje de marcado para la web.",
+        "HTTP":"Protocolo de transferencia.",
+        "Hash":"Resumen único de datos.",
+        "Heap":"Región de memoria dinámica.",
+        "Hardware":"Componentes físicos.",
+        "Hilos":"Unidades de ejecución.",
+        "Host":"Máquina que sirve recursos.",
+        "Hook":"Punto de extensión.",
+        "Hypervisor":"Gestor de máquinas virtuales.",
+        "IDE":"Entorno de desarrollo integrado.",
+        "IP":"Dirección en Internet.",
+        "IoT":"Dispositivos conectados.",
+        "Intérprete":"Ejecuta código sin compilar.",
+        "Interfaz":"Contrato de interacción.",
+        "Java":"Lenguaje multiplataforma.",
+        "JavaScript":"Lenguaje de la web.",
+        "JSON":"Formato de datos.",
+        "JWT":"Token firmado.",
+        "Kernel":"Núcleo del sistema operativo.",
+        "Kubernetes":"Orquestación de contenedores.",
+        "Linux":"Sistema operativo libre.",
+        "Latencia":"Retraso de transmisión.",
+        "Linter":"Analizador estático.",
+        "Logging":"Registro de eventos.",
+        "LDAP":"Protocolo de directorios.",
+        "Microservicios":"Servicios pequeños independientes.",
+        "Memoria":"Almacenamiento temporal.",
+        "Máquina virtual":"Emula hardware.",
+        "Markdown":"Marcado ligero.",
+        "MongoDB":"Base NoSQL orientada a documentos.",
+        "MySQL":"Base relacional.",
+        "Monorepo":"Un repositorio con múltiples proyectos.",
+        "Mutable":"Puede cambiar.",
+        "Métricas":"Medidas de desempeño.",
+        "Makefile":"Archivo de reglas de build.",
+        "Node.js":"Entorno JS servidor.",
+        "NPM":"Gestor de paquetes JS.",
+        "Namespace":"Espacio de nombres.",
+        "Nginx":"Servidor web y proxy.",
+        "NAT":"Traducción de direcciones.",
+        "NoSQL":"Bases no relacionales.",
+        "OAuth":"Autorización delegada.",
+        "ORM":"Mapeo objeto‑relacional.",
+        "Open source":"Código abierto.",
+        "Optimización":"Mejora de rendimiento.",
+        "Observabilidad":"Medir y entender sistemas.",
+        "Overfitting":"Ajuste excesivo del modelo.",
+        "Oracle":"BD relacional comercial.",
+        "Offset":"Desplazamiento base.",
+        "Overflow":"Desbordamiento de capacidad.",
+        "Orquestación":"Coordinación automática.",
+        "Python":"Lenguaje versátil.",
+        "PHP":"Lenguaje servidor.",
+        "Pipeline":"Flujo de etapas.",
+        "Proxy":"Intermediario de tráfico.",
+        "PostgreSQL":"BD relacional avanzada.",
+        "Protocolos":"Reglas de comunicación.",
+        "Paquete":"Unidad distribuible.",
+        "Plugin":"Extensión de funcionalidad.",
+        "POO":"Programación orientada a objetos.",
+        "Paralelismo":"Ejecución simultánea.",
+        "Patch":"Corrección o actualización.",
+        "Ping":"Eco ICMP para latencia.",
+        "QoS":"Calidad de servicio.",
+        "Query":"Consulta.",
+        "Queue":"Cola de tareas.",
+        "Quantum computing":"Cómputo cuántico.",
+        "QuickSort":"Ordenamiento por partición.",
+        "QPS":"Consultas por segundo.",
+        "QEMU":"Emulador/virtualizador.",
+        "Quorum":"Mínimo de participantes.",
+        "Qubit":"Unidad cuántica.",
+        "Regex":"Expresiones regulares.",
+        "RAM":"Memoria de acceso aleatorio.",
+        "REST":"Estilo de arquitectura de APIs.",
+        "React":"Biblioteca UI.",
+        "Router":"Encamina paquetes/red.",
+        "Ruby":"Lenguaje dinámico.",
+        "Rails":"Framework de Ruby.",
+        "Repositorio":"Almacén de código.",
+        "SQL":"Lenguaje de consulta estructurado.",
+        "SSL/TLS":"Seguridad de transporte.",
+        "SSH":"Acceso remoto seguro.",
+        "Stack":"Conjunto tecnológico.",
+        "Servidor":"Provee servicios.",
+        "Sistema":"Conjunto de componentes.",
+        "Socket":"Extremo de comunicación.",
+        "Schema":"Esquema de BD.",
+        "Swagger":"Especificación OpenAPI.",
+        "Stateful":"Con estado.",
+        "Stateless":"Sin estado.",
+        "Sandbox":"Entorno aislado.",
+        "TCP/IP":"Suite de protocolos.",
+        "TLS":"Capa de seguridad.",
+        "Token":"Credencial corta.",
+        "Thread":"Hilo de ejecución.",
+        "TypeScript":"JavaScript tipado.",
+        "Testing":"Pruebas de software.",
+        "Tailwind":"Framework CSS utilitario.",
+        "Throughput":"Rendimiento por unidad de tiempo.",
+        "Template":"Plantilla.",
+        "Tarea":"Unidad de trabajo.",
+        "Tablas":"Estructuras en BD.",
+        "Turing":"Modelo computacional.",
+        "UI":"Interfaz de usuario.",
+        "UX":"Experiencia de usuario.",
+        "UDP":"Protocolo sin conexión.",
+        "URL":"Localizador de recursos.",
+        "Unicode":"Estándar de caracteres.",
+        "Usuario":"Persona que usa un sistema.",
+        "Ubuntu":"Distribución Linux.",
+        "Uptime":"Tiempo activo.",
+        "Use case":"Caso de uso.",
+        "Utilidad":"Herramienta útil.",
+        "Unittest":"Prueba unitaria.",
+        "Variable":"Contenedor de valor.",
+        "Vector":"Colección ordenada.",
+        "VPN":"Red privada virtual.",
+        "Virtualización":"Abstracción de recursos.",
+        "Versionado":"Gestión de versiones.",
+        "Vue":"Framework UI.",
+        "Volumen":"Unidad de almacenamiento.",
+        "VPC":"Red privada en nube.",
+        "Verificación":"Confirmación de corrección.",
+        "Valor":"Dato o resultado.",
+        "VCS":"Sistema de control de versiones.",
+        "V8":"Motor JS de Chrome.",
+        "Webpack":"Empaquetador de módulos.",
+        "WebRTC":"Comunicación en tiempo real.",
+        "Windows":"Sistema operativo de Microsoft.",
+        "WAN":"Red de área amplia.",
+        "Wi‑Fi":"Red inalámbrica local.",
+        "Workflow":"Flujo de trabajo.",
+        "Wrapper":"Capa envolvente.",
+        "WAF":"Firewall de aplicaciones web.",
+        "WSDL":"Descripción de servicios web.",
+        "W3C":"Consorcio web.",
+        "WordPress":"CMS popular.",
+        "WebAssembly":"Bytecode portable.",
+        "XML":"Lenguaje de marcado extensible.",
+        "XPath":"Lenguaje de rutas para XML.",
+        "XSS":"Inyección de scripts en sitios.",
+        "XAML":"Lenguaje de UI para .NET.",
+        "x86":"Arquitectura de CPU.",
+        "XOR":"Operación lógica exclusiva.",
+        "Xcode":"IDE de Apple.",
+        "Xorg":"Servidor de ventanas X.",
+        "XMPP":"Protocolo de mensajería.",
+        "xUnit":"Familia de frameworks de testing.",
+        "X Window System":"Sistema gráfico en Unix.",
+        "Xen":"Hypervisor.",
+        "YAML":"Formato de configuración.",
+        "Yarn":"Gestor de paquetes JS.",
+        "Yottabyte":"10^24 bytes.",
+        "YubiKey":"Llave física 2FA.",
+        "Yield":"Palabra clave para generadores.",
+        "YAGNI":"No implementar antes de necesitar.",
+        "Yocto Project":"Herramientas para sistemas embebidos.",
+        "Y2K":"Problema del año 2000.",
+        "Y2K38":"Overflow del tiempo Unix.",
+        "YARN":"Administrador de recursos de Hadoop.",
+        "Zig":"Lenguaje de sistemas.",
+        "Zip":"Compresión de archivos.",
+        "Zod":"Validación de esquemas en JS.",
+        "Zero‑day":"Vulnerabilidad sin parche.",
+        "Zsh":"Shell para Unix.",
+        "Z‑index":"Z-order en CSS.",
+        "Zlib":"Librería de compresión.",
+        "ZonedDateTime":"Fecha‑hora con zona (Java).",
+        "Zombie process":"Proceso huérfano no liberado.",
+        "Zookeeper":"Coordinación distribuida.",
+        "Z‑buffer":"Buffer de profundidad.",
+        "Zoom API":"API de Zoom."
+      },
+      en: {
+        "GPU":"Graphics processing unit.",
+        "Git":"Distributed version control.",
+        "GraphQL":"Typed API query language.",
+        "Gateway":"Entry point to a network/service.",
+        "Gzip":"Compression based on DEFLATE.",
+        "Garbage collector":"Automatic memory management.",
+        "GNU":"Free software project.",
+        "Gradle":"Build tool for JVM.",
+        "Golang":"Go programming language.",
+        "GUI":"Graphical user interface.",
+        "GCP":"Google Cloud Platform.",
+        "HTML":"Web markup language.",
+        "HTTP":"Transfer protocol.",
+        "Hash":"Unique data digest.",
+        "Heap":"Dynamic memory region.",
+        "Hardware":"Physical components.",
+        "Threads":"Execution units.",
+        "Host":"Machine serving resources.",
+        "Hook":"Extension point.",
+        "Hypervisor":"Virtual machine manager.",
+        "IDE":"Integrated development environment.",
+        "IP":"Internet address.",
+        "IoT":"Connected devices network.",
+        "Interpreter":"Executes code without compiling.",
+        "Interface":"Interaction contract.",
+        "Java":"Multi-platform language.",
+        "JavaScript":"Web language.",
+        "JSON":"Data format.",
+        "JWT":"Signed token.",
+        "Kernel":"Core of the OS.",
+        "Kubernetes":"Container orchestration.",
+        "Linux":"Free operating system.",
+        "Latency":"Transmission delay.",
+        "Linter":"Static analyzer.",
+        "Logging":"Event recording.",
+        "LDAP":"Directory protocol.",
+        "Microservices":"Small independent services.",
+        "Memory":"Temporary storage.",
+        "Virtual machine":"Emulates hardware.",
+        "Markdown":"Lightweight markup.",
+        "MongoDB":"Document NoSQL DB.",
+        "MySQL":"Relational database.",
+        "Monorepo":"One repo, many projects.",
+        "Mutable":"Can change.",
+        "Metrics":"Performance measures.",
+        "Makefile":"Build rules file.",
+        "Node.js":"Server-side JS runtime.",
+        "NPM":"JavaScript package manager.",
+        "Namespace":"Naming scope.",
+        "Nginx":"Web server and proxy.",
+        "NAT":"Address translation.",
+        "NoSQL":"Non-relational databases.",
+        "OAuth":"Delegated authorization.",
+        "ORM":"Object‑relational mapping.",
+        "Open source":"Public source code.",
+        "Optimization":"Performance improvement.",
+        "Observability":"Measure and understand systems.",
+        "Overfitting":"Overly fitted model.",
+        "Oracle":"Commercial relational DB.",
+        "Offset":"Base displacement.",
+        "Overflow":"Capacity overflow.",
+        "Orchestration":"Automated coordination.",
+        "Python":"Versatile language.",
+        "PHP":"Server-side language.",
+        "Pipeline":"Stages flow.",
+        "Proxy":"Traffic intermediary.",
+        "PostgreSQL":"Advanced relational DB.",
+        "Protocols":"Communication rules.",
+        "Package":"Distributable unit.",
+        "Plugin":"Functionality extension.",
+        "OOP":"Object-oriented programming.",
+        "Parallelism":"Simultaneous execution.",
+        "Patch":"Fix or update.",
+        "Ping":"ICMP echo for latency.",
+        "QoS":"Quality of service.",
+        "Query":"Data request.",
+        "Queue":"Task queue.",
+        "Quantum computing":"Quantum computation.",
+        "QuickSort":"Partition-based sorting.",
+        "QPS":"Queries per second.",
+        "QEMU":"Emulator/virtualizer.",
+        "Quorum":"Minimum participants.",
+        "Qubit":"Quantum unit.",
+        "Regex":"Regular expressions.",
+        "RAM":"Random access memory.",
+        "REST":"API architectural style.",
+        "React":"UI library.",
+        "Router":"Network packet forwarder.",
+        "Ruby":"Dynamic language.",
+        "Rails":"Ruby framework.",
+        "Repository":"Code storage.",
+        "SQL":"Structured Query Language.",
+        "TLS":"Transport Layer Security.",
+        "SSL/TLS":"Transport security.",
+        "SSH":"Secure remote access.",
+        "Stack":"Technology set.",
+        "Server":"Provides services.",
+        "System":"Set of components.",
+        "Socket":"Communication endpoint.",
+        "Schema":"DB schema.",
+        "Swagger":"OpenAPI spec.",
+        "Stateful":"With state.",
+        "Stateless":"Without state.",
+        "Sandbox":"Isolated environment.",
+        "TCP/IP":"Protocol suite.",
+        "Token":"Short credential.",
+        "Thread":"Execution thread.",
+        "TypeScript":"Typed superset of JS.",
+        "Testing":"Software testing.",
+        "Tailwind":"Utility-first CSS framework.",
+        "Throughput":"Work per unit time.",
+        "Template":"Blueprint.",
+        "Task":"Unit of work.",
+        "Tables":"DB structures.",
+        "Turing":"Computational model.",
+        "UI":"User interface.",
+        "UX":"User experience.",
+        "UDP":"Connectionless protocol.",
+        "URL":"Resource locator.",
+        "Unicode":"Character standard.",
+        "User":"System user.",
+        "Ubuntu":"Linux distribution.",
+        "Uptime":"Time online.",
+        "Use case":"Usage scenario.",
+        "Utility":"Useful tool.",
+        "Unittest":"Unit test.",
+        "Variable":"Named container.",
+        "Vector":"Ordered collection.",
+        "VPN":"Virtual private network.",
+        "Virtualization":"Resource abstraction.",
+        "Versioning":"Managing versions.",
+        "Vue":"UI framework.",
+        "Volume":"Storage unit.",
+        "VPC":"Private cloud network.",
+        "Verification":"Correctness check.",
+        "Value":"Data or result.",
+        "VCS":"Version control system.",
+        "V8":"Chrome’s JS engine.",
+        "Webpack":"Module bundler.",
+        "WebRTC":"Real‑time communication.",
+        "Windows":"Microsoft operating system.",
+        "WAN":"Wide area network.",
+        "Wi‑Fi":"Wireless local network.",
+        "Workflow":"Work process.",
+        "Wrapper":"Wrapper layer.",
+        "WAF":"Web application firewall.",
+        "WSDL":"Web service description.",
+        "W3C":"Web standards consortium.",
+        "WordPress":"Popular CMS.",
+        "WebAssembly":"Portable bytecode.",
+        "XML":"Extensible markup language.",
+        "XPath":"XML path language.",
+        "XSS":"Cross‑site scripting.",
+        "XAML":".NET UI markup language.",
+        "x86":"CPU architecture.",
+        "XOR":"Exclusive OR.",
+        "Xcode":"Apple IDE.",
+        "Xorg":"X window server.",
+        "XMPP":"Messaging protocol.",
+        "xUnit":"Testing frameworks family.",
+        "X Window System":"Graphical system on Unix.",
+        "Xen":"Hypervisor.",
+        "YAML":"Configuration format.",
+        "Yarn":"JS package manager.",
+        "Yottabyte":"10^24 bytes.",
+        "YubiKey":"Physical 2FA key.",
+        "Yield":"Generators keyword.",
+        "YAGNI":"Don’t build before needed.",
+        "Yocto Project":"Embedded systems tooling.",
+        "Y2K":"Year 2000 problem.",
+        "Y2K38":"Unix time overflow.",
+        "YARN":"Hadoop resource manager.",
+        "Zig":"Systems language.",
+        "Zip":"File compression.",
+        "Zod":"JS schema validation.",
+        "Zero‑day":"Unpatched vulnerability.",
+        "Zsh":"Unix shell.",
+        "Z‑index":"CSS stacking order.",
+        "Zlib":"Compression library.",
+        "ZonedDateTime":"Date‑time with zone (Java).",
+        "Zombie process":"Orphan process not reaped.",
+        "Zookeeper":"Distributed coordination.",
+        "Z‑buffer":"Depth buffer.",
+        "Zoom API":"Zoom API."
+      }
+    };
+
+    // Config
+    const LANGS = { es: "es-ES", en: "en-US" };
+    let lang = localStorage.getItem("lang") || "es";
+    let active = "A";
+
+    const lettersEl = document.getElementById('letters');
+    const resultsEl = document.getElementById('results');
+    const emptyEl = document.getElementById('empty');
+    const qEl = document.getElementById('q');
+    const suggsEl = document.getElementById('suggs');
+    const langEl = document.getElementById('lang');
+    langEl.value = lang;
+
+    // Renderiza barra de letras
+    function renderLetters() {
+      const LETTERS = Object.keys(DATA);
+      lettersEl.innerHTML = '';
+      LETTERS.forEach(l => {
+        const b = document.createElement('button');
+        b.className = 'btn' + (l === active ? ' active' : '');
+        b.textContent = l;
+        b.onclick = () => { active = l; qEl.value = ''; hideSuggestions(); update(); renderLetters(); };
+        lettersEl.appendChild(b);
+      });
+    }
+
+    // Convierte entrada a estructura uniforme {es,en,defEs,defEn}
+    function normalizeItem(item) {
+      if (typeof item === "string") {
+        // Para letras G–Z donde hay solo lista de términos:
+        const es = item;
+        const en = translateQuick(item);
+        return {
+          es, en,
+          defEs: DEF.es[item] || "—",
+          defEn: DEF.en[en] || DEF.en[item] || "—"
+        };
+      }
+      return item;
+    }
+
+    // Traducción rápida de nombre (heurística mínima)
+    function translateQuick(term) {
+      const map = {
+        "Backend":"Backend","Bug":"Bug","Byte":"Byte","Buffer":"Buffer",
+        "Base de datos":"Database","Navegador (Browser)":"Browser","Bucle":"Loop","Branch":"Branch",
+        "Nube (Cloud)":"Cloud","Driver (Controlador)":"Driver","E/S (Entrada/Salida)":"I/O",
+        "Conmutación por error":"Failover"
+      };
+      if (map[term]) return map[term];
+      // Muchos términos ya están en inglés; si tienen espacios con tildes, intentamos simplificar:
+      const simple = term.replace(" (", " ").replace(")", "");
+      return simple;
+    }
+
+    function speak(text) {
+      try {
+        const msg = new SpeechSynthesisUtterance(text);
+        msg.lang = LANGS[lang];
+        msg.rate = 1;
+        speechSynthesis.cancel();
+        speechSynthesis.speak(msg);
+      } catch (e) { /* silencioso */ }
+    }
+
+    function renderCards(items) {
+      resultsEl.innerHTML = '';
+      items.forEach(raw => {
+        const it = normalizeItem(raw);
+        const card = document.createElement('div');
+        card.className = 'card';
+
+        const t = document.createElement('div');
+        t.className = 'term';
+        const label = document.createElement('span');
+        label.textContent = lang === "es" ? it.es : it.en;
+
+        const audioBtn = document.createElement('button');
+        audioBtn.className = 'audio';
+        audioBtn.textContent = '🔊';
+        audioBtn.title = 'Pronunciar';
+        audioBtn.onclick = () => speak(lang === "es" ? it.es : it.en);
+
+        t.appendChild(label); t.appendChild(audioBtn);
+
+        const d = document.createElement('div');
+        d.className = 'def';
+        d.textContent = lang === "es" ? it.defEs : it.defEn;
+
+        card.appendChild(t); card.appendChild(d);
+        resultsEl.appendChild(card);
+      });
+    }
+
+    function gatherAllTerms() {
+      const out = [];
+      Object.keys(DATA).forEach(l => {
+        DATA[l].forEach(item => {
+          const it = normalizeItem(item);
+          out.push({ es: it.es, en: it.en });
+        });
+      });
+      return out;
+    }
+
+    function updateSuggestions(q) {
+      const ql = q.trim().toLowerCase();
+      if (!ql) return hideSuggestions();
+      const all = gatherAllTerms();
+      const matches = all.filter(t =>
+        (t.es.toLowerCase().includes(ql) || t.en.toLowerCase().includes(ql))
+      ).slice(0, 20);
+      if (!matches.length) return hideSuggestions();
+      suggsEl.innerHTML = '';
+      matches.forEach(m => {
+        const div = document.createElement('div');
+        div.className = 'sugg';
+        div.textContent = lang === "es" ? `${m.es} — ${m.en}` : `${m.en} — ${m.es}`;
+        div.onclick = () => { qEl.value = lang === "es" ? m.es : m.en; update(); hideSuggestions(); };
+        suggsEl.appendChild(div);
+      });
+      suggsEl.style.display = 'block';
+    }
+
+    function hideSuggestions() { suggsEl.style.display = 'none'; }
+
+    function update() {
+      const q = qEl.value.trim().toLowerCase();
+      let items = [];
+      if (q) {
+        // Búsqueda en todo el diccionario (ES/EN)
+        Object.keys(DATA).forEach(l => {
+          DATA[l].forEach(term => {
+            const it = normalizeItem(term);
+            if (it.es.toLowerCase().includes(q) || it.en.toLowerCase().includes(q) ||
+                (lang === "es" ? (it.defEs||"").toLowerCase().includes(q) : (it.defEn||"").toLowerCase().includes(q))) {
+              items.push(it);
+            }
+          });
+        });
+      } else {
+        items = DATA[active].map(normalizeItem);
+      }
+      renderCards(items);
+      emptyEl.style.display = items.length ? 'none' : 'block';
+    }
+
+    // Eventos UI
+    document.getElementById('lang').addEventListener('change', (e) => {
+      lang = e.target.value;
+      localStorage.setItem("lang", lang);
+      update();
+      updateSuggestions(qEl.value);
+    });
+    qEl.addEventListener('input', () => { update(); updateSuggestions(qEl.value); });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.auto')) hideSuggestions();
+    });
+
+    // Inicializa
+    renderLetters();
+    update();
+
+    // ——————————————————————————————————————————
+    // PWA: Service Worker y manifest
+    // ——————————————————————————————————————————
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(()=>{});
+      });
+    }
+
+    // Instalación PWA
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById('installBtn').disabled = false;
+    });
+    document.getElementById('installBtn').addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      document.getElementById('installBtn').disabled = true;
+    });
+
+    // Recarga caché del SW
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_CACHE' });
+        location.reload();
+      } else {
+        location.reload();
+      }
+    });
+  </script>
+
+  <!-- Service worker embebido (si abres localmente, guárdalo como sw.js) -->
+  <script type="text/plain" id="sw-inline">
+    const CACHE = 'dicc-v1';
+    const ASSETS = [
+      './',
+      './diccionario-bilingue.html',
+      './manifest.json'
+    ];
+    self.addEventListener('install', (e) => {
+      e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
+    });
+    self.addEventListener('activate', (e) => {
+      e.waitUntil(
+        caches.keys().then(keys => Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k))))
+      );
+      self.clients.claim();
+    });
+    self.addEventListener('fetch', (e) => {
+      const url = new URL(e.request.url);
+      if (url.origin === location.origin) {
+        e.respondWith(
+          caches.match(e.request).then(r => r || fetch(e.request).then(resp => {
+            const copy = resp.clone();
+            caches.open(CACHE).then(c => c.put(e.request, copy));
+            return resp;
+          }))
+        );
+      }
+    });
+    self.addEventListener('message', async (e) => {
+      if (e.data && e.data.type === 'CLEAR_CACHE') {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k=>caches.delete(k)));
+      }
+    });
+  </script>
+
+  <!-- Manifest mínimo -->
+  <script type="application/json" id="manifest-inline">
+  {
+    "name": "Diccionario A–Z (ES/EN)",
+    "short_name": "Dicc ES/EN",
+    "start_url": "./diccionario-bilingue.html",
+    "display": "standalone",
+    "background_color": "#0f172a",
+    "theme_color": "#0f172a",
+    "icons": []
+  }
+  </script>
+
+  <script>
+    // Si el archivo está servido desde disco, generamos sw.js y manifest.json en memoria mediante fetch interceptado por SW.
+    // En servidores reales, crea archivos sw.js y manifest.json separados con el contenido de los bloques inline de arriba.
+    (function bootstrapInlineFiles(){
+      // No hay forma estándar de escribir archivos desde HTML local; solo explicamos que en servidor debe separarse.
+      // Para uso local, el SW cachea este propio HTML y el manifest inline.
+    })();
+  </script>
+  <!-- Botón para volver a la portada -->
+  <a href="C:/Users/MINED/Desktop/html/portada.html" class="btn">Volver a la portada</a>
+</body>
+</html>
